@@ -8,10 +8,10 @@
  *    x-litellm-key-spend / x-litellm-key-max-budget / x-litellm-response-cost。
  *    成本 1e-5 量级；模型要挨个试，因为虚拟 key 往往只放行子集。
  */
-import { detectMode } from '../lib/classify.mjs'
-import { fetchJson } from '../lib/http.mjs'
-import { maskKey, resolveApiKey } from '../lib/keys.mjs'
-import {
+const { detectMode } = require('../lib/classify.js')
+const { fetchJson } = require('../lib/http.js')
+const { maskKey, resolveApiKey } = require('../lib/keys.js')
+const {
   monthKey,
   nextBusinessDayStart,
   nextMonthStart,
@@ -20,11 +20,10 @@ import {
   startOfBusinessDay,
   startOfMonth,
   sumDailyTotals,
-} from '../lib/ledger.mjs'
-import { failResult, missingKeyResult, okResult, toNumber } from '../lib/result.mjs'
-import { money, moneyShort } from '../lib/render.mjs'
-
-export const type = 'litellm'
+} = require('../lib/ledger.js')
+const { failResult, missingKeyResult, okResult, toNumber } = require('../lib/result.js')
+const { money, moneyShort } = require('../lib/render.js')
+const type = 'litellm'
 
 const UNLIMITED_THRESHOLD = 1e5
 const MAX_PROBE_ATTEMPTS = 4
@@ -50,7 +49,7 @@ function normalizeInfo(raw) {
  * 所以这里支持「展示币种 + 折算率」：数字按 `rate` 换算，同时保留原生的 USD 值，
  * 渲染层可以写成「¥21.36（US$2.97 × 7.20）」，避免把记账单位当成账单币种。
  */
-export function buildBudget({
+function buildBudget({
   spend,
   maxBudget,
   currency = 'USD',
@@ -84,7 +83,7 @@ export function buildBudget({
 }
 
 /** 展示币种与折算率：网关按 USD 记账，人民币结算时用 rate 折一次。 */
-export function currencyOptions(account) {
+function currencyOptions(account) {
   const currency = typeof account?.currency === 'string' && account.currency !== '' ? account.currency : 'USD'
   const rate = Number(account?.rate)
   return { currency, rate: Number.isFinite(rate) && rate > 0 ? rate : 1 }
@@ -104,13 +103,13 @@ export function currencyOptions(account) {
  */
 
 /** 'day' / 'month' 之外的值（含未配）都按纯累计值处理。 */
-export function spendScopeOf(account) {
+function spendScopeOf(account) {
   const scope = account?.spendScope
   return scope === 'day' || scope === 'month' ? scope : 'lifetime'
 }
 
 /** 生效中的 carryOver 金额；未配置、月份对不上（跨月）或数值非法都算 0。 */
-export function carryOverFor(account, now = Date.now()) {
+function carryOverFor(account, now = Date.now()) {
   const carry = account?.carryOver
   if (carry === null || typeof carry !== 'object') return 0
   const amount = Number(carry.amount)
@@ -120,7 +119,7 @@ export function carryOverFor(account, now = Date.now()) {
 }
 
 /** 业务日边界由 dayStartHour 决定（网关每天 08:00 刷新就配 8）。 */
-export function dayStartHourOf(account) {
+function dayStartHourOf(account) {
   const hour = toNumber(account?.dayStartHour)
   return hour === undefined ? 0 : Math.min(23, Math.max(0, Math.trunc(hour)))
 }
@@ -129,7 +128,7 @@ export function dayStartHourOf(account) {
  * 台账实测的本月用量（不含 carryOver），口径跟 spendScope 走。
  * @returns {{used?: number, truncated: boolean}} used undefined = 没有可用基线
  */
-export function measuredMonthly(account, samples, { now = Date.now() } = {}) {
+function measuredMonthly(account, samples, { now = Date.now() } = {}) {
   const ledger = Array.isArray(samples) ? samples : []
   const scope = spendScopeOf(account)
   if (scope === 'month') {
@@ -147,7 +146,7 @@ export function measuredMonthly(account, samples, { now = Date.now() } = {}) {
   return periodUsage(ledger, { since: startOfMonth(now), now })
 }
 
-export function limitWindows(account, spend, { now = Date.now(), path, samples } = {}) {
+function limitWindows(account, spend, { now = Date.now(), path, samples } = {}) {
   const limits = account?.limits
   if (limits === null || typeof limits !== 'object') return { windows: [], warnings: [] }
   const daily = toNumber(limits.daily)
@@ -221,7 +220,7 @@ export function limitWindows(account, spend, { now = Date.now(), path, samples }
 }
 
 /** 候选模型：显式 probeModel → DSH 配置里的 models → 网关 /v1/models 的顺序。 */
-export function probeCandidates(account, apiModels = []) {
+function probeCandidates(account, apiModels = []) {
   const explicit = typeof account?.probeModel === 'string' && account.probeModel !== '' ? [account.probeModel] : []
   const declared = Array.isArray(account?.models) ? account.models : []
   const merged = [...explicit, ...declared, ...apiModels]
@@ -322,7 +321,7 @@ async function probeViaChat(account, base, headers, { request, timeoutMs, warnin
   })
 }
 
-export async function query(account, { timeoutMs = 15000, request = fetchJson } = {}) {
+async function query(account, { timeoutMs = 15000, request = fetchJson } = {}) {
   const base = String(account?.baseURL ?? '').replace(/\/+$/, '')
   const { key, source } = resolveApiKey(account)
   // 网关没有通用的「用量控制台」地址，只有配置里写了才给详情链接。
@@ -388,4 +387,17 @@ export async function query(account, { timeoutMs = 15000, request = fetchJson } 
     meta: { ...meta, ...probed.meta },
     warnings: [...new Set(probed.warnings ?? [])],
   }
+}
+
+module.exports = {
+  type,
+  buildBudget,
+  currencyOptions,
+  spendScopeOf,
+  carryOverFor,
+  dayStartHourOf,
+  measuredMonthly,
+  limitWindows,
+  probeCandidates,
+  query,
 }

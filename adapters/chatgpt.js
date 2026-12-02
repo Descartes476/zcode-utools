@@ -10,23 +10,21 @@
  * 登录态来自 Codex CLI 的 ~/.codex/auth.json（auth_mode = "chatgpt"），
  * 不是 OpenAI 的 API key；token 过期就重新 `codex login`。
  */
-import { readFileSync } from 'node:fs'
-import { homedir } from 'node:os'
-import { join } from 'node:path'
-
-import { fetchJson } from '../lib/http.mjs'
-import { clampPercent, failResult, okResult, toNumber } from '../lib/result.mjs'
-
-export const type = 'chatgpt'
+const { readFileSync } = require('fs')
+const { homedir } = require('os')
+const { join } = require('path')
+const { fetchJson } = require('../lib/http.js')
+const { clampPercent, failResult, okResult, toNumber } = require('../lib/result.js')
+const type = 'chatgpt'
 
 const DEFAULT_ORIGIN = 'https://chatgpt.com'
 
-export function codexAuthPath() {
+function codexAuthPath() {
   return join(homedir(), '.codex', 'auth.json')
 }
 
 /** 读 Codex 的 ChatGPT 登录态；不是 chatgpt 模式就返回 undefined。 */
-export function readCodexAuth({ path = codexAuthPath() } = {}) {
+function readCodexAuth({ path = codexAuthPath() } = {}) {
   try {
     const parsed = JSON.parse(readFileSync(path, 'utf8'))
     if (parsed?.auth_mode !== 'chatgpt') return undefined
@@ -42,7 +40,7 @@ export function readCodexAuth({ path = codexAuthPath() } = {}) {
 }
 
 /** 窗口秒数 → 人话标签：18000s → 5 小时，604800s → 周。 */
-export function windowLabel(seconds) {
+function windowLabel(seconds) {
   const value = toNumber(seconds)
   if (value === undefined || value <= 0) return '用量窗口'
   if (value >= 7 * 24 * 3600) return '周窗口'
@@ -51,7 +49,7 @@ export function windowLabel(seconds) {
 }
 
 /** plan_type: plus / pro / … → 展示名。 */
-export function planName(planType) {
+function planName(planType) {
   if (typeof planType !== 'string' || planType === '') return 'ChatGPT'
   const known = { plus: 'ChatGPT Plus', pro: 'ChatGPT Pro', free: 'ChatGPT 免费版', team: 'ChatGPT Team' }
   return known[planType.toLowerCase()] ?? `ChatGPT ${planType}`
@@ -60,7 +58,7 @@ export function planName(planType) {
 /**
  * 两个窗口只有百分比，没有绝对值；所以 counts 列写「剩余 X%」，进度条用同一百分比。
  */
-export function buildWindows(rateLimit) {
+function buildWindows(rateLimit) {
   const windows = []
   const add = (window) => {
     if (window === null || typeof window !== 'object') return
@@ -79,7 +77,7 @@ export function buildWindows(rateLimit) {
 }
 
 /** 重置卡：status=available 才有意义，带发放与到期时间。 */
-export function parseResetCredits(payload) {
+function parseResetCredits(payload) {
   const list = Array.isArray(payload?.credits) ? payload.credits : []
   return list
     .filter((credit) => credit?.status === undefined || credit.status === 'available')
@@ -102,7 +100,7 @@ async function loadResetCredits(origin, headers, { request, timeoutMs }) {
   }
 }
 
-export async function query(account, options = {}) {
+async function query(account, options = {}) {
   const { timeoutMs = 15000, request = fetchJson } = options
   // 显式传 auth（传 null 表示「当作没登录」，测试用）；否则读 Codex 登录态。
   const credentials = 'auth' in options
@@ -183,4 +181,15 @@ export async function query(account, options = {}) {
     warnings,
     meta,
   })
+}
+
+module.exports = {
+  type,
+  codexAuthPath,
+  readCodexAuth,
+  windowLabel,
+  planName,
+  buildWindows,
+  parseResetCredits,
+  query,
 }

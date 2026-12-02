@@ -26,13 +26,24 @@
 - 月额度「修正」内联输入框（carryOver 写回共享覆盖项）
 - 单卡重试 / 全部查询 / 失败红边
 
-## 安装（uTools 开发者模式）
+## 安装
 
-1. 打开 uTools → **设置 → 开发者工具**（需在 uTools 官网开启开发者权限）
-2. 「新建项目」→ 选择本目录（含 `plugin.json`）→ 启动
+### 方式 A：uTools 开发者工具本地加载（推荐，改完即生效）
+
+1. 在 uTools 插件应用市场安装 **「uTools 开发者工具」**
+2. 「新建项目」→ 选择本目录下的 `plugin.json` → 开启 **「接入开发」**
 3. 回到 uTools 主输入框输入「待办」或「额度」即可进入
 
-无需上架插件商店；本地开发者模式即可长期使用。
+### 方式 B：离线 `.upx` 安装
+
+运行打包脚本生成标准 `gzip(asar)` 格式的 `.upx` 后，拖入 uTools 输入框安装：
+
+```powershell
+$env:ELECTRON_RUN_AS_NODE=1
+& "$env:LOCALAPPDATA\Programs\utools\uTools.exe" tools\pack-upx.cjs
+```
+
+无需上架插件商店；本地即可长期使用。
 
 ## 数据同源
 
@@ -55,11 +66,14 @@
 ## 开发
 
 ```powershell
-# 用 ZCode 桌面自带的 Node 运行时跑无头验证（本机没装系统 Node 也行）：
-ELECTRON_RUN_AS_NODE=1 "D:\IDE\zcode\ZCode Preview\ZCode Preview.exe" test/headless.cjs
+# 用 uTools 自带的 Node 16.17.1 运行时跑无头验证（本机没装系统 Node 也行）：
+$env:ELECTRON_RUN_AS_NODE=1
+& "$env:LOCALAPPDATA\Programs\utools\uTools.exe" test\headless.cjs
+
+# 打包 .upx（gzip 压缩的 Electron ASAR）：
+& "$env:LOCALAPPDATA\Programs\utools\uTools.exe" tools\pack-upx.cjs
 ```
 
-能力层（`lib/`、`adapters/`）从两个 ZCode 插件仓库同步而来（改后缀 `.js` → `.mjs`）；
-更新方式：从源仓库重拷后再执行一次把 `from './xxx.js'` 换成 `.mjs` 的全局替换。
+能力层（`lib/`、`adapters/`）采用纯 CommonJS（`.js`），与 uTools 7.8（Electron 22.3.27 / Node 16.17.1）的 preload 环境完全兼容；HTTP 请求直接走 Node 原生 `http`/`https` 模块，绕开渲染进程 `window.fetch` 的 CORS 与 Header 限制。
 
 零依赖：uTools preload（Node 环境）+ 原生前端，无 npm install。

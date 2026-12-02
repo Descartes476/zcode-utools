@@ -2,22 +2,21 @@
  * DeepSeek 官方 API：GET /user/balance。
  * 返回预付余额（含赠送金与充值金），是典型的「计量·预付」形态。
  */
-import { detectMode } from '../lib/classify.mjs'
-import { fetchJson } from '../lib/http.mjs'
-import { maskKey, resolveApiKey } from '../lib/keys.mjs'
-import { failResult, missingKeyResult, okResult, toNumber } from '../lib/result.mjs'
-
-export const type = 'deepseek'
+const { detectMode } = require('../lib/classify.js')
+const { fetchJson } = require('../lib/http.js')
+const { maskKey, resolveApiKey } = require('../lib/keys.js')
+const { failResult, missingKeyResult, okResult, toNumber } = require('../lib/result.js')
+const type = 'deepseek'
 
 const DEFAULT_BASE = 'https://api.deepseek.com'
 
 /** CNY 优先，否则取第一条；没有余额条目返回 null。 */
-export function pickBalanceInfo(balanceInfos) {
+function pickBalanceInfo(balanceInfos) {
   if (!Array.isArray(balanceInfos) || balanceInfos.length === 0) return null
   return balanceInfos.find((item) => item?.currency === 'CNY') ?? balanceInfos[0]
 }
 
-export async function query(account, { timeoutMs = 15000, request = fetchJson } = {}) {
+async function query(account, { timeoutMs = 15000, request = fetchJson } = {}) {
   const base = String(account?.baseURL ?? DEFAULT_BASE).replace(/\/+$/, '')
   const { key, source } = resolveApiKey(account)
   const meta = {
@@ -81,4 +80,10 @@ export async function query(account, { timeoutMs = 15000, request = fetchJson } 
     warnings,
     meta,
   })
+}
+
+module.exports = {
+  type,
+  pickBalanceInfo,
+  query,
 }

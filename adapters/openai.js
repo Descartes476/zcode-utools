@@ -11,18 +11,17 @@
  *
  * 权限要求：必须是组织 **Admin key**（sk-admin-…），普通项目 key 会 401/403。
  */
-import { nextDayStart, nextMonthStart, startOfDay, startOfMonth } from '../lib/ledger.mjs'
-import { fetchJson } from '../lib/http.mjs'
-import { maskKey, resolveApiKey } from '../lib/keys.mjs'
-import { failResult, missingKeyResult, okResult, toNumber } from '../lib/result.mjs'
-import { money, moneyShort } from '../lib/render.mjs'
-
-export const type = 'openai'
+const { nextDayStart, nextMonthStart, startOfDay, startOfMonth } = require('../lib/ledger.js')
+const { fetchJson } = require('../lib/http.js')
+const { maskKey, resolveApiKey } = require('../lib/keys.js')
+const { failResult, missingKeyResult, okResult, toNumber } = require('../lib/result.js')
+const { money, moneyShort } = require('../lib/render.js')
+const type = 'openai'
 
 const DEFAULT_BASE = 'https://api.openai.com'
 
 /** 汇总 costs 接口的所有桶：按币种累加（通常只有一种）。 */
-export function sumCosts(payload, { now = Date.now() } = {}) {
+function sumCosts(payload, { now = Date.now() } = {}) {
   const buckets = Array.isArray(payload?.data) ? payload.data : []
   const totals = new Map()
   let todayAmount = 0
@@ -80,7 +79,7 @@ function windowsFromLimits(account, totals, todayAmount, now) {
   return { windows, warnings }
 }
 
-export async function query(account, { timeoutMs = 15000, request = fetchJson, now = Date.now() } = {}) {
+async function query(account, { timeoutMs = 15000, request = fetchJson, now = Date.now() } = {}) {
   const base = String(account?.baseURL ?? DEFAULT_BASE).replace(/\/+$/, '')
   const { key, source } = resolveApiKey(account)
   const meta = {
@@ -154,4 +153,10 @@ export async function query(account, { timeoutMs = 15000, request = fetchJson, n
     warnings,
     meta,
   })
+}
+
+module.exports = {
+  type,
+  sumCosts,
+  query,
 }

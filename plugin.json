@@ -1,24 +1,34 @@
 {
+  "main": "public/index.html",
+  "preload": "preload.js",
+  "logo": "logo.png",
   "pluginName": "ZCode 助手",
   "description": "待办看板 + AI 额度。与 ZCode 插件共享同一份数据：agent 用 todo_task/todo_list 操作看板，uTools 里同步可见可改。",
-  "description_i18n": {
-    "en": "Todo board + AI quota, sharing data with the ZCode desktop plugin — the agent and uTools edit the same board."
-  },
-  "version": "0.1.0",
+  "version": "0.1.1",
   "author": "Descartes476",
-  "homepage": "https://github.com/Descartes476",
-  "logo": "logo.png",
-  "preload": "preload.js",
+  "homepage": "https://github.com/Descartes476/zcode-utools",
+  "platform": [
+    "win32",
+    "darwin",
+    "linux"
+  ],
   "features": [
     {
       "code": "todo",
       "explain": "待办看板（与 ZCode agent 共享）",
-      "cmds": ["待办", "看板", "todo"]
+      "cmds": [
+        "待办",
+        "看板",
+        "todo"
+      ]
     },
     {
       "code": "quota",
       "explain": "AI 额度查询（订阅制/计量识别）",
-      "cmds": ["额度", "quota"]
+      "cmds": [
+        "额度",
+        "quota"
+      ]
     }
   ]
 }

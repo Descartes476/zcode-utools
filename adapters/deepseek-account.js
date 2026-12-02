@@ -10,17 +10,16 @@
  *   GET {platformOrigin}/api/v0/users/get_user_summary  → 充值/赠金钱包 + 累计消费
  *   GET {platformOrigin}/auth-api/v0/users/current      → 账号资料（拿昵称做标题）
  */
-import { detectMode } from '../lib/classify.mjs'
-import { fetchJson } from '../lib/http.mjs'
-import { readAccountGrant } from '../lib/keys.mjs'
-import { failResult, okResult, toNumber } from '../lib/result.mjs'
-
-export const type = 'deepseek-account'
+const { detectMode } = require('../lib/classify.js')
+const { fetchJson } = require('../lib/http.js')
+const { readAccountGrant } = require('../lib/keys.js')
+const { failResult, okResult, toNumber } = require('../lib/result.js')
+const type = 'deepseek-account'
 
 const DEFAULT_ORIGIN = 'https://platform.deepseek.com'
 
 /** 从 summary 里挑一种币种（人民币优先）并汇总钱包。 */
-export function summarizeWallets(biz) {
+function summarizeWallets(biz) {
   const normal = Array.isArray(biz?.normal_wallets) ? biz.normal_wallets : []
   const bonus = Array.isArray(biz?.bonus_wallets) ? biz.bonus_wallets : []
   const costs = Array.isArray(biz?.total_costs) ? biz.total_costs : []
@@ -42,7 +41,7 @@ export function summarizeWallets(biz) {
   }
 }
 
-export async function query(account, options = {}) {
+async function query(account, options = {}) {
   const { timeoutMs = 15000, request = fetchJson } = options
   // 显式传 grant: undefined 表示「当作没登录」，测试用；不传才去读凭证库。
   const resolved = 'grant' in options ? options.grant : readAccountGrant()
@@ -142,4 +141,10 @@ export async function query(account, options = {}) {
     warnings,
     meta,
   })
+}
+
+module.exports = {
+  type,
+  summarizeWallets,
+  query,
 }

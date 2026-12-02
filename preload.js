@@ -1,49 +1,41 @@
 /**
- * preload.js — uTools preload（Node 环境）。
+ * preload.js — uTools preload（Node 环境，纯 CommonJS）。
  *
- * 职责：把 lib/ 里的能力层（看板数据模型 + 额度查询引擎）暴露给渲染层。
+ * 职责：把 lib/ 里的能力层（看板数据模型 + 额度查询引擎）挂到 window.zcode 供渲染层调用。
  * 数据与 ZCode 桌面插件完全同源：
  *   看板  <ZCODE_PLUGIN_DATA>/todo/board.json      （agent 的 todo_* 工具读写同一份）
  *   额度  <ZCODE_PLUGIN_DATA>/ai-quota/*.json      （快照/覆盖项/台账共享）
  *
- * 注意：额度引擎的每日定时抓取（captureAt）由桌面端 MCP server 负责，
- * uTools 里不重复启动（refresh 时用缓存/直查即可）。
+ * 注意：
+ * - 不使用动态 import()：uTools 7.8 运行在 Electron 22（Node 16.17），渲染进程 preload
+ *   的动态 import() 会走 Chromium 模块加载器，无法加载 Node 内置模块。
+ * - 不使用 window.exports：自定义界面插件（plugin.json 配置了 main）把接口直接挂到
+ *   window.zcode，避免与 uTools 模板插件的 window.exports 保留键冲突。
+ * - 额度引擎的每日定时抓取（captureAt）由桌面端 MCP server 负责，这里不重复启动。
  */
-const { pathToFileURL } = require('node:url')
-const { join } = require('node:path')
-
-const libCache = new Map()
-
-/** 动态加载 lib/ 下的 ESM 模块（preload 是 CJS，库保持 ESM 与源仓库一致）。 */
-async function lib(name) {
-  if (!libCache.has(name)) {
-    libCache.set(name, import(pathToFileURL(join(__dirname, 'lib', name)).href))
-  }
-  return libCache.get(name)
-}
+const { createBoardStore } = require('./lib/store.js')
+const { QUADRANT_META, ancestorsOf, subtreeOf } = require('./lib/board.js')
+const { createEngine } = require('./lib/engine.js')
 
 // ---- 看板存储：单例；currentWorkspace 恒为 null（uTools 里不做目录绑定，那是桌面端的事） ----
-let todoStorePromise
-async function todoStore() {
-  if (todoStorePromise === undefined) {
-    todoStorePromise = lib('store.mjs').then((store) =>
-      store.createBoardStore({ currentWorkspace: () => null }),
-    )
+let todoStoreInstance
+function todoStore() {
+  if (todoStoreInstance === undefined) {
+    todoStoreInstance = createBoardStore({ currentWorkspace: () => null })
   }
-  return todoStorePromise
+  return todoStoreInstance
 }
 
 // ---- 「执行」prompt：把任务（含祖先链 + 子树清单）拼成给 agent 的话，复制到剪贴板 ----
-async function buildExecutePrompt(wire, taskId) {
+function buildExecutePrompt(wire, taskId) {
   const tasks = wire.tasks
   const task = tasks.find((item) => item.id === taskId)
   if (task === undefined) throw new Error(`找不到任务：${taskId}`)
-  const board = await lib('board.mjs')
-  const chain = board.ancestorsOf(tasks, taskId)
-  const tree = board.subtreeOf(tasks, taskId)
+  const chain = ancestorsOf(tasks, taskId)
+  const tree = subtreeOf(tasks, taskId)
   const descendants = tree.slice(1)
   const project = wire.projects.find((item) => item.id === task.projectId)
-  const meta = board.QUADRANT_META[task.quadrant] ?? board.QUADRANT_META.later
+  const meta = QUADRANT_META[task.quadrant] ?? QUADRANT_META.later
   const lines = []
   lines.push('请帮我处理这条待办任务：')
   lines.push('')
@@ -73,56 +65,51 @@ async function buildExecutePrompt(wire, taskId) {
 }
 
 // ---- 额度引擎：单例；不启动定时抓取（桌面端负责） ----
-let quotaEnginePromise
-async function quotaEngine() {
-  if (quotaEnginePromise === undefined) {
-    quotaEnginePromise = lib('engine.mjs').then((engine) => engine.createEngine({}))
+let quotaEngineInstance
+function quotaEngine() {
+  if (quotaEngineInstance === undefined) {
+    quotaEngineInstance = createEngine({})
   }
-  return quotaEnginePromise
+  return quotaEngineInstance
 }
 
-window.exports = {
-  zcode: {
-    version: '0.1.0',
+const zcodeApi = {
+  version: '0.1.1',
 
-    // ---------------- 待办看板（数据与 ZCode 插件同源） ----------------
-    async todoRead() {
-      const store = await todoStore()
-      return store.read()
-    },
-    async todoMutate(ops) {
-      const store = await todoStore()
-      return store.mutate(ops, { source: 'ui' })
-    },
-    /** 「执行」按钮：生成 prompt 文本（前端负责复制到剪贴板）。 */
-    async todoExecutePrompt(taskId) {
-      const store = await todoStore()
-      const wire = await store.read()
-      return buildExecutePrompt(wire, taskId)
-    },
+  // ---------------- 待办看板（数据与 ZCode 插件同源） ----------------
+  async todoRead() {
+    return todoStore().read()
+  },
+  async todoMutate(ops) {
+    return todoStore().mutate(ops, { source: 'ui' })
+  },
+  /** 「执行」按钮：生成 prompt 文本（前端负责复制到剪贴板）。 */
+  async todoExecutePrompt(taskId) {
+    const wire = await todoStore().read()
+    return buildExecutePrompt(wire, taskId)
+  },
 
-    // ---------------- AI 额度 ----------------
-    async quotaSnapshot() {
-      const engine = await quotaEngine()
-      return engine.snapshot()
-    },
-    async quotaReport(terms = [], refresh = false) {
-      const engine = await quotaEngine()
-      const { ok, text } = await engine.report({ terms, refresh })
-      if (!ok) throw new Error(text)
-      return text
-    },
-    async quotaRefreshOne(id) {
-      const engine = await quotaEngine()
-      return engine.refreshOne(id)
-    },
-    async quotaRefreshAll() {
-      const engine = await quotaEngine()
-      return engine.refreshAll()
-    },
-    async quotaCorrect(id, monthly) {
-      const engine = await quotaEngine()
-      return engine.correct(id, monthly)
-    },
+  // ---------------- AI 额度 ----------------
+  async quotaSnapshot() {
+    return quotaEngine().snapshot()
+  },
+  async quotaReport(terms = [], refresh = false) {
+    const { ok, text } = await quotaEngine().report({ terms, refresh })
+    if (!ok) throw new Error(text)
+    return text
+  },
+  async quotaRefreshOne(id) {
+    return quotaEngine().refreshOne(id)
+  },
+  async quotaRefreshAll() {
+    return quotaEngine().refreshAll()
+  },
+  async quotaCorrect(id, monthly) {
+    return quotaEngine().correct(id, monthly)
   },
 }
+
+if (typeof window !== 'undefined') {
+  window.zcode = zcodeApi
+}
+module.exports = zcodeApi

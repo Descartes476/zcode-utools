@@ -6,12 +6,11 @@
  *   GET /api/biz/subscription/list      → 套餐名、周期、续订时间
  * 这正是「能自动识别 coding plan」的样板：有滚动窗口 = 订阅制，而不是余额。
  */
-import { detectMode, windowLabel as labelForWindow } from '../lib/classify.mjs'
-import { fetchJson } from '../lib/http.mjs'
-import { maskKey, resolveApiKey } from '../lib/keys.mjs'
-import { clampPercent, failResult, missingKeyResult, okResult, toNumber } from '../lib/result.mjs'
-
-export const type = 'zai-coding'
+const { detectMode, windowLabel: labelForWindow } = require('../lib/classify.js')
+const { fetchJson } = require('../lib/http.js')
+const { maskKey, resolveApiKey } = require('../lib/keys.js')
+const { clampPercent, failResult, missingKeyResult, okResult, toNumber } = require('../lib/result.js')
+const type = 'zai-coding'
 
 const DEFAULT_BASE = 'https://open.bigmodel.cn'
 
@@ -26,7 +25,7 @@ function quantityUnit(limitType) {
   return '学分'
 }
 
-export function buildWindows(limits) {
+function buildWindows(limits) {
   const windows = []
   for (const limit of limits) {
     const total = toNumber(limit.usage)
@@ -54,7 +53,7 @@ export function buildWindows(limits) {
   return windows.sort((a, b) => (b.limit ?? 0) - (a.limit ?? 0))
 }
 
-export function buildPlan(subscriptions, level) {
+function buildPlan(subscriptions, level) {
   if (!Array.isArray(subscriptions) || subscriptions.length === 0) return null
   const active = subscriptions.find((item) => item?.status === 'VALID') ?? subscriptions[0]
   if (active === null || typeof active !== 'object') return null
@@ -67,7 +66,7 @@ export function buildPlan(subscriptions, level) {
   }
 }
 
-export async function query(account, { timeoutMs = 15000, request = fetchJson } = {}) {
+async function query(account, { timeoutMs = 15000, request = fetchJson } = {}) {
   const base = String(account?.baseURL ?? DEFAULT_BASE).replace(/\/+$/, '')
   const { key, source } = resolveApiKey(account)
   const meta = {
@@ -151,4 +150,11 @@ export async function query(account, { timeoutMs = 15000, request = fetchJson } 
     meta,
     warnings,
   })
+}
+
+module.exports = {
+  type,
+  buildWindows,
+  buildPlan,
+  query,
 }

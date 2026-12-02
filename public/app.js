@@ -214,7 +214,13 @@ async function executeTask(taskId) {
   try {
     const text = await api().todoExecutePrompt(taskId)
     try {
-      window.utools.copyText(text)
+      if (window.utools !== undefined && typeof window.utools.copyText === 'function') {
+        window.utools.copyText(text)
+      } else if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+        await navigator.clipboard.writeText(text)
+      } else {
+        throw new Error('剪贴板接口不可用')
+      }
       toast('任务清单已复制，去 ZCode 里粘贴给 agent')
     } catch (e) {
       toast('复制失败：' + e.message)
@@ -679,7 +685,7 @@ function renderQuota() {
 // ================================================================ render
 function render() {
   const saved = preserveFocus()
-  document.getElementById('app').innerHTML = `<div class="wrap">${state.view === 'quota' ? renderQuota() : renderTodo()}</div>`
+  document.getElementById('app').innerHTML = state.view === 'quota' ? renderQuota() : renderTodo()
   restoreFocus(saved)
 }
 
@@ -777,13 +783,6 @@ document.getElementById('app').addEventListener('click', (event) => {
   }
 })
 
-function focusEl(id) {
-  requestAnimationFrame(() => {
-    const el = document.getElementById(id)
-    if (el !== null) el.focus()
-  })
-}
-
 document.getElementById('app').addEventListener('change', (event) => {
   const target = event.target
   const kind = target.getAttribute ? target.getAttribute('data-change') : null
@@ -853,20 +852,14 @@ async function saveRename() {
   await mutate([{ op: 'project.update', project: project.id, name }])
 }
 
-function goOverview() {
-  state.todoView = { type: 'overview' }
-  state.addParent = null
-  state.editingTask = null
-  state.renamingProject = false
-  rememberProject(null)
-  render()
-}
-
 // ================================================================ 启动
 function switchView(view) {
   state.view = view
   renderTabs()
   render()
+  if (view === 'todo') pollTodo()
+  else if (state.data === null) bootQuota()
+  else pollQuota()
 }
 
 function renderTabs() {
@@ -894,14 +887,22 @@ async function bootQuota() {
   }
 }
 
-async function boot() {
+function syncTheme() {
   try { applyTheme(window.utools !== undefined && window.utools.isDarkColors() ? 'dark' : 'light') } catch (e) { applyTheme('light') }
+}
+
+async function boot() {
+  syncTheme()
   renderTabs()
+  if (!api()) {
+    document.getElementById('app').innerHTML = '<div class="error"><span>preload 未注入 window.zcode，请检查 plugin.json 与 preload.js 是否完整打包。</span></div>'
+    return
+  }
   render()
   if (window.utools !== undefined && typeof window.utools.onPluginEnter === 'function') {
     window.utools.onPluginEnter(({ code }) => {
+      syncTheme()
       switchView(code === 'quota' ? 'quota' : 'todo')
-      if (code === 'quota' && state.data === null) bootQuota()
     })
   }
   await pollTodo()
