@@ -74,7 +74,7 @@ function quotaEngine() {
 }
 
 const zcodeApi = {
-  version: '0.1.1',
+  version: '0.1.2',
 
   // ---------------- 待办看板（数据与 ZCode 插件同源） ----------------
   async todoRead() {

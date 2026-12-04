@@ -4,7 +4,7 @@
   "logo": "logo.png",
   "pluginName": "ZCode 助手",
   "description": "待办看板 + AI 额度。与 ZCode 插件共享同一份数据：agent 用 todo_task/todo_list 操作看板，uTools 里同步可见可改。",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "author": "Descartes476",
   "homepage": "https://github.com/Descartes476/zcode-utools",
   "platform": [
